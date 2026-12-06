@@ -106,14 +106,6 @@ where
         .collect()
 }
 
-// fn press_buttons(buttons: &[Button], values: Vec<u64>, depth: usize) -> Vec<u64> {
-//     if depth == 0 {
-//         return values;
-//     }
-//
-//
-// }
-
 fn solve_part1(buttons: &[Button]) -> u64 {
     let mut history = vec![0];
 
