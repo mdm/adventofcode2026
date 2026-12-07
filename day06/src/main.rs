@@ -5,6 +5,10 @@ use std::{
     path::Path,
 };
 
+use crate::linear_system::LinearSystem;
+
+mod linear_system;
+
 type LightPair = (u64, u64);
 
 fn parse<P>(filename: P) -> Vec<LightPair>
@@ -53,7 +57,6 @@ fn corners(pairs: &[LightPair]) -> Vec<u64> {
     let distances = bfs(corners[0], pairs);
     corners.sort_by_key(|corner| distances[corner]);
 
-    dbg!(&corners);
     corners
 }
 
@@ -124,16 +127,13 @@ fn solve_part1(grid: &[Vec<u64>]) -> u64 {
 }
 
 fn solve_part2(grid: &[Vec<u64>]) -> (i64, i64) {
-    // const FIXED_COORDINATES: [(i64, i64); 3] = [(47, 30), (29, 59), (56, 35)];
-    const FIXED_COORDINATES: [(i64, i64); 3] = [(11, 20), (10, 22), (12, 20)];
+    const FIXED_COORDINATES: [(i64, i64); 3] = [(47, 30), (29, 59), (56, 35)];
 
-    dbg!(grid);
-
-    let coordinates = [1, 2, 3, 7].map(|id| {
+    let coordinates = [1, 2, 3, 2026].map(|id| {
         for (y, row) in grid.iter().enumerate() {
             for (x, light) in row.iter().enumerate() {
                 if *light == id {
-                    return (x as i64, y as i64);
+                    return [x as i64, y as i64, 1];
                 }
             }
         }
@@ -141,69 +141,29 @@ fn solve_part2(grid: &[Vec<u64>]) -> (i64, i64) {
         unreachable!()
     });
 
-    dbg!(coordinates);
+    let mut system_x = LinearSystem::new();
+    for (lhs, rhs) in coordinates.iter().zip(FIXED_COORDINATES.iter()) {
+        system_x.add_equation(lhs.iter(), rhs.0).unwrap();
+    }
+    let solution_x = system_x.solve().expect("linear system has no solution");
+    let x = solution_x
+        .iter()
+        .zip(coordinates[3].iter())
+        .map(|(c, x)| c.unwrap_or(0) * x)
+        .sum();
 
-    let a = 0;
+    let mut system_y = LinearSystem::new();
+    for (lhs, rhs) in coordinates.iter().zip(FIXED_COORDINATES.iter()) {
+        system_y.add_equation(lhs.iter(), rhs.1).unwrap();
+    }
+    let solution_y = system_y.solve().expect("linear system has no solution");
+    let y = solution_y
+        .iter()
+        .zip(coordinates[3].iter())
+        .map(|(c, x)| c.unwrap_or(0) * x)
+        .sum();
 
-    let b = if coordinates[a].0 != coordinates[1].0 {
-        1
-    } else {
-        2
-    };
-
-    dbg!(
-        FIXED_COORDINATES[a],
-        FIXED_COORDINATES[b],
-        coordinates[a],
-        coordinates[b]
-    );
-    let stride_x = (FIXED_COORDINATES[a].0 - FIXED_COORDINATES[b].0) as f64
-        / (coordinates[a].0 - coordinates[b].0) as f64;
-    let offset_x = FIXED_COORDINATES[a].0 as f64 - (stride_x * coordinates[a].0 as f64);
-
-    let b = if coordinates[a].1 != coordinates[1].1 {
-        1
-    } else {
-        2
-    };
-
-    let stride_y = (FIXED_COORDINATES[a].1 - FIXED_COORDINATES[b].1) as f64
-        / (coordinates[a].1 - coordinates[b].1) as f64;
-    let offset_y = FIXED_COORDINATES[a].1 as f64 - (stride_y * coordinates[a].1 as f64);
-
-    dbg!(offset_x, stride_x, offset_y, stride_y);
-
-    let x = offset_x + stride_x * coordinates[3].0 as f64;
-    let y = offset_y + stride_y * coordinates[3].1 as f64;
-
-    assert_eq!(
-        (
-            offset_x + stride_x * coordinates[0].0 as f64,
-            offset_y + stride_y * coordinates[0].1 as f64
-        ),
-        (FIXED_COORDINATES[0].0 as f64, FIXED_COORDINATES[0].1 as f64),
-        "@1"
-    );
-
-    assert_eq!(
-        (
-            offset_x + stride_x * coordinates[1].0 as f64,
-            offset_y + stride_y * coordinates[1].1 as f64
-        ),
-        (FIXED_COORDINATES[1].0 as f64, FIXED_COORDINATES[1].1 as f64),
-        "@2"
-    );
-
-    assert_eq!(
-        (
-            offset_x + stride_x * coordinates[2].0 as f64,
-            offset_y + stride_y * coordinates[2].1 as f64
-        ),
-        (FIXED_COORDINATES[2].0 as f64, FIXED_COORDINATES[2].1 as f64),
-        "@3"
-    );
-
-    (x as i64, y as i64)
+    (x, y)
 }
 
 fn main() {
