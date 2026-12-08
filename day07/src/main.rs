@@ -88,22 +88,8 @@ where
         .collect()
 }
 
-fn find(target: &str, instructions: &[Instruction], add_extra: bool) -> (i64, i64) {
+fn find_simple(target: &str, instructions: &[Instruction]) -> (i64, i64) {
     let mut current_instructions = instructions.to_vec();
-    if add_extra {
-        for instruction in instructions {
-            if let Location::Relative(other, offset_x, offset_y) = &instruction.location {
-                current_instructions.push(Instruction {
-                    object: other.clone(),
-                    location: Location::Relative(
-                        instruction.object.clone(),
-                        -1 * offset_x,
-                        -1 * offset_y,
-                    ),
-                });
-            }
-        }
-    }
 
     let mut next_instructions = Vec::new();
     loop {
@@ -114,9 +100,6 @@ fn find(target: &str, instructions: &[Instruction], add_extra: bool) -> (i64, i6
                     if instruction.object == target {
                         return (*x, *y);
                     }
-
-                    // TODO: if there is a Location::Halfway with one Exact endpoint, the other
-                    // endpoint can also be resolved here.
 
                     next_instructions.push(instruction.clone());
                 }
@@ -167,15 +150,116 @@ fn find(target: &str, instructions: &[Instruction], add_extra: bool) -> (i64, i6
         current_instructions = std::mem::take(&mut next_instructions);
     }
 
-    (0, 0)
+    panic!("not found");
+}
+
+fn find_recursive(target: &str, instructions: &[Instruction]) -> Option<(i64, i64)> {
+    let (with_target, without_target): (Vec<_>, Vec<_>) =
+        instructions.iter().cloned().partition(|i| {
+            i.object == target
+                || match &i.location {
+                    Location::Exact(_, _) => false,
+                    Location::Relative(other, _, _) => other == target,
+                    Location::Halfway(a, b) => a == target || b == target,
+                }
+        });
+
+    if target == "CMSS" {
+        dbg!(&with_target, &without_target);
+    }
+
+    // if with_target.is_empty() {
+    //     dbg!(target);
+    // }
+
+    for instruction in with_target {
+        match instruction.location {
+            Location::Exact(x, y) => return Some((x, y)),
+            Location::Relative(other, offset_x, offset_y) => {
+                if instruction.object == target
+                    && let Some((x, y)) = find_recursive(&other, &without_target)
+                {
+                    return Some((x + offset_x, y + offset_y));
+                }
+                if other == target
+                    && let Some((x, y)) = find_recursive(&instruction.object, &without_target)
+                {
+                    return Some((x - offset_x, y - offset_y));
+                }
+            }
+            Location::Halfway(a, b) => {
+                if instruction.object == target
+                    && let Some((a_x, a_y)) = find_recursive(&a, &without_target)
+                    && let Some((b_x, b_y)) = find_recursive(&b, &without_target)
+                {
+                    return Some(((a_x + b_x) / 2, (a_y + b_y) / 2));
+                }
+                if a == target
+                    && let Some((x, y)) = find_recursive(&instruction.object, &without_target)
+                    && let Some((b_x, b_y)) = find_recursive(&b, &without_target)
+                {
+                    return Some((2 * x - b_x, 2 * y - b_y));
+                }
+                if b == target
+                    && let Some((x, y)) = find_recursive(&instruction.object, &without_target)
+                    && let Some((a_x, a_y)) = find_recursive(&a, &without_target)
+                {
+                    return Some((2 * x - a_x, 2 * y - a_y));
+                }
+            }
+        }
+    }
+
+    None
 }
 
 fn solve_part1(instructions: &[Instruction]) -> (i64, i64) {
-    find("SHOVEL", instructions, true)
+    find_simple("SHOVEL", instructions)
 }
 
 fn solve_part2(instructions: &[Instruction]) -> (i64, i64) {
-    find("X", instructions, true)
+    let mut enriched = Vec::new();
+    for (i, instruction_i) in instructions.iter().enumerate() {
+        for (j, instruction_j) in instructions.iter().enumerate() {
+            if j <= i {
+                continue;
+            }
+
+            let (Location::Halfway(a, b), Location::Halfway(c, d)) =
+                (&instruction_i.location, &instruction_j.location)
+            else {
+                continue;
+            };
+
+            let mut counts = HashMap::new();
+            for object in [&instruction_i.object, &instruction_j.object, a, b, c, d] {
+                counts
+                    .entry(object)
+                    .and_modify(|count| *count += 1)
+                    .or_insert(1);
+            }
+
+            let singletons: Vec<_> = counts
+                .iter()
+                .filter_map(|(object, count)| if *count == 1 { Some(*object) } else { None })
+                .collect();
+
+            if singletons.len() != 2 {
+                continue;
+            }
+
+            enriched.push(Instruction {
+                object: singletons[0].clone(),
+                location: Location::Relative(singletons[1].clone(), 0, 0),
+            });
+        }
+    }
+
+    dbg!(&enriched);
+
+    enriched.extend(instructions.iter().cloned());
+
+    find_recursive("X", &enriched).unwrap()
 }
 
 fn main() {
