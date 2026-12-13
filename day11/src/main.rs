@@ -1,12 +1,4 @@
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, VecDeque},
-    env::args,
-    fs::read_to_string,
-    path::Path,
-};
-
-use anyhow::bail;
+use std::{cmp::Ordering, collections::HashSet, env::args, fs::read_to_string, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Operator {
@@ -39,6 +31,34 @@ impl Instruction {
             Operator::Add => acc + self.operand,
             Operator::Subtract => self.operand - acc,
         }
+    }
+
+    fn reverse(&self, accs: &HashSet<i64>) -> HashSet<i64> {
+        let mut prev_accs = HashSet::new();
+
+        for acc in accs {
+            let prev_acc = match self.operator {
+                Operator::Add => acc - self.operand,
+                Operator::Subtract => self.operand - acc,
+            };
+
+            match &self.condition {
+                Some(Condition { ordering, value }) => {
+                    if acc.cmp(value) != *ordering {
+                        prev_accs.insert(*acc);
+                    }
+
+                    if prev_acc.cmp(value) == *ordering {
+                        prev_accs.insert(prev_acc);
+                    }
+                }
+                None => {
+                    prev_accs.insert(prev_acc);
+                }
+            }
+        }
+
+        prev_accs
     }
 }
 
@@ -111,7 +131,15 @@ fn solve_part1(instructions: &[Instruction]) -> i64 {
 }
 
 fn solve_part2(instructions: &[Instruction]) -> i64 {
-    0
+    let mut accs = HashSet::new();
+    accs.insert(2026);
+
+    for (i, instruction) in instructions.iter().rev().enumerate() {
+        dbg!(i, instructions.len());
+        accs = instruction.reverse(&accs);
+    }
+
+    accs.len() as i64
 }
 
 fn main() {
